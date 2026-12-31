@@ -1,0 +1,61 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Build ios/arm64 binary
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          CC=$(xcrun --sdk iphoneos --find clang)
+          export GOOS=ios
+          export GOARCH=arm64
+          export CGO_ENABLED=1
+          export CC="$CC -isysroot $SDK_PATH -arch arm64 -mios-version-min=15.0"
+          mkdir -p Payload/NSZTool.app
+          go build -o Payload/NSZTool.app/NSZTool .
+
+      - name: Write minimal Info.plist
+        run: |
+          cat > Payload/NSZTool.app/Info.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>NSZTool</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.local.nsztool</string>
+            <key>CFBundleName</key>
+            <string>NSZTool</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>UIFileSharingEnabled</key>
+            <true/>
+            <key>LSSupportsOpeningDocumentsInPlace</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Package unsigned IPA
+        run: zip -r NSZTool-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NSZTool-unsigned-ipa
+          path: NSZTool-unsigned.ipa
+
